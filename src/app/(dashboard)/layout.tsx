@@ -8,7 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 import {
   LayoutDashboard, Wallet, CreditCard, ArrowDownUp,
   TrendingUp, History, Bot, Menu, X, Sun, Moon,
-  LogOut, User, ChevronDown, Bell
+  LogOut, User, ChevronDown, Bell, Shield, FileText, Lock
 } from "lucide-react";
 
 const navItems = [
@@ -18,6 +18,9 @@ const navItems = [
   { href: "/withdraw", label: "Withdraw", icon: ArrowDownUp },
   { href: "/fx", label: "FX Convert", icon: TrendingUp },
   { href: "/transactions", label: "Transactions", icon: History },
+  { href: "/statement", label: "Statement", icon: FileText },
+  { href: "/kyc", label: "KYC Verification", icon: Shield },
+  { href: "/security", label: "Security", icon: Lock },
   { href: "/ai-assistant", label: "PayBot AI", icon: Bot },
 ];
 

@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
-import { ArrowDownRight, ArrowUpRight, Search, Filter } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Search, Filter, Download } from "lucide-react";
 import toast from "react-hot-toast";
+import { generateReceipt } from "@/lib/receipt";
 
 interface Transaction {
   id: string;
@@ -47,12 +48,17 @@ export default function TransactionsPage() {
   };
 
   const formatCurrency = (amount: string) =>
-    `$${parseFloat(amount).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
+    `$${parseFloat(amount).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+    })}`;
 
   const formatDate = (dateString: string) =>
     new Date(dateString).toLocaleDateString("en-US", {
-      year: "numeric", month: "short", day: "numeric",
-      hour: "2-digit", minute: "2-digit",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
     });
 
   const filtered = transactions.filter((tx) => {
@@ -72,6 +78,24 @@ export default function TransactionsPage() {
     withdrawal: "🏦",
     fx_conversion: "💱",
     refund: "↩️",
+  };
+
+  const handleDownload = (tx: Transaction) => {
+    generateReceipt({
+      type:
+        tx.category === "withdrawal"
+          ? "withdrawal"
+          : tx.category === "fx_conversion"
+          ? "fx_conversion"
+          : "deposit",
+      reference: tx.reference,
+      date: tx.created_at,
+      amount: tx.amount,
+      currency: "USD",
+      status: tx.status,
+      description: tx.description,
+      balance_after: tx.balance_after,
+    });
   };
 
   return (
@@ -105,7 +129,7 @@ export default function TransactionsPage() {
         </div>
       </div>
 
-      {/* Table */}
+      {/* Transactions */}
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden">
         <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-gray-800">
           <h3 className="font-semibold text-gray-900 dark:text-white">
@@ -119,13 +143,18 @@ export default function TransactionsPage() {
         {loading ? (
           <div className="p-5 space-y-3">
             {[...Array(8)].map((_, i) => (
-              <div key={i} className="h-16 bg-gray-100 dark:bg-gray-800 rounded-xl animate-pulse" />
+              <div
+                key={i}
+                className="h-16 bg-gray-100 dark:bg-gray-800 rounded-xl animate-pulse"
+              />
             ))}
           </div>
         ) : filtered.length === 0 ? (
           <div className="text-center py-16">
             <Filter className="w-12 h-12 text-gray-300 dark:text-gray-700 mx-auto mb-3" />
-            <p className="text-gray-500 dark:text-gray-400">No transactions found</p>
+            <p className="text-gray-500 dark:text-gray-400">
+              No transactions found
+            </p>
           </div>
         ) : (
           <>
@@ -134,8 +163,19 @@ export default function TransactionsPage() {
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-gray-100 dark:border-gray-800">
-                    {["Type", "Description", "Amount", "Balance After", "Date", "Status"].map((h) => (
-                      <th key={h} className="text-left text-xs font-medium text-gray-500 dark:text-gray-400 px-5 py-3">
+                    {[
+                      "Type",
+                      "Description",
+                      "Amount",
+                      "Balance After",
+                      "Date",
+                      "Status",
+                      "Receipt",
+                    ].map((h) => (
+                      <th
+                        key={h}
+                        className="text-left text-xs font-medium text-gray-500 dark:text-gray-400 px-5 py-3"
+                      >
                         {h}
                       </th>
                     ))}
@@ -143,13 +183,18 @@ export default function TransactionsPage() {
                 </thead>
                 <tbody className="divide-y divide-gray-50 dark:divide-gray-800">
                   {filtered.map((tx) => (
-                    <tr key={tx.id} className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
+                    <tr
+                      key={tx.id}
+                      className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                    >
                       <td className="px-5 py-4">
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                          tx.transaction_type === "credit"
-                            ? "bg-green-50 dark:bg-green-950"
-                            : "bg-red-50 dark:bg-red-950"
-                        }`}>
+                        <div
+                          className={`w-8 h-8 rounded-full flex items-center justify-center ${
+                            tx.transaction_type === "credit"
+                              ? "bg-green-50 dark:bg-green-950"
+                              : "bg-red-50 dark:bg-red-950"
+                          }`}
+                        >
                           {tx.transaction_type === "credit" ? (
                             <ArrowDownRight className="w-4 h-4 text-green-600 dark:text-green-400" />
                           ) : (
@@ -168,11 +213,13 @@ export default function TransactionsPage() {
                         </div>
                       </td>
                       <td className="px-5 py-4">
-                        <span className={`text-sm font-bold ${
-                          tx.transaction_type === "credit"
-                            ? "text-green-600 dark:text-green-400"
-                            : "text-red-500 dark:text-red-400"
-                        }`}>
+                        <span
+                          className={`text-sm font-bold ${
+                            tx.transaction_type === "credit"
+                              ? "text-green-600 dark:text-green-400"
+                              : "text-red-500 dark:text-red-400"
+                          }`}
+                        >
                           {tx.transaction_type === "credit" ? "+" : "-"}
                           {formatCurrency(tx.amount)}
                         </span>
@@ -184,13 +231,24 @@ export default function TransactionsPage() {
                         {formatDate(tx.created_at)}
                       </td>
                       <td className="px-5 py-4">
-                        <span className={`text-xs px-2 py-1 rounded-full font-medium ${
-                          tx.status === "success"
-                            ? "bg-green-50 text-green-600 dark:bg-green-950 dark:text-green-400"
-                            : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
-                        }`}>
+                        <span
+                          className={`text-xs px-2 py-1 rounded-full font-medium ${
+                            tx.status === "success"
+                              ? "bg-green-50 text-green-600 dark:bg-green-950 dark:text-green-400"
+                              : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                          }`}
+                        >
                           {tx.status}
                         </span>
+                      </td>
+                      <td className="px-5 py-4">
+                        <button
+                          onClick={() => handleDownload(tx)}
+                          className="p-1.5 hover:bg-purple-50 dark:hover:bg-purple-950 text-purple-600 dark:text-purple-400 rounded-lg transition-colors"
+                          title="Download receipt"
+                        >
+                          <Download className="w-4 h-4" />
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -202,11 +260,13 @@ export default function TransactionsPage() {
             <div className="sm:hidden divide-y divide-gray-100 dark:divide-gray-800">
               {filtered.map((tx) => (
                 <div key={tx.id} className="p-4 flex items-center gap-3">
-                  <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
-                    tx.transaction_type === "credit"
-                      ? "bg-green-50 dark:bg-green-950"
-                      : "bg-red-50 dark:bg-red-950"
-                  }`}>
+                  <div
+                    className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
+                      tx.transaction_type === "credit"
+                        ? "bg-green-50 dark:bg-green-950"
+                        : "bg-red-50 dark:bg-red-950"
+                    }`}
+                  >
                     {tx.transaction_type === "credit" ? (
                       <ArrowDownRight className="w-4 h-4 text-green-600 dark:text-green-400" />
                     ) : (
@@ -221,15 +281,26 @@ export default function TransactionsPage() {
                       {formatDate(tx.created_at)}
                     </p>
                   </div>
-                  <div className="text-right">
-                    <p className={`text-sm font-bold ${
-                      tx.transaction_type === "credit"
-                        ? "text-green-600 dark:text-green-400"
-                        : "text-red-500 dark:text-red-400"
-                    }`}>
-                      {tx.transaction_type === "credit" ? "+" : "-"}
-                      {formatCurrency(tx.amount)}
-                    </p>
+                  <div className="text-right flex items-center gap-2">
+                    <div>
+                      <p
+                        className={`text-sm font-bold ${
+                          tx.transaction_type === "credit"
+                            ? "text-green-600 dark:text-green-400"
+                            : "text-red-500 dark:text-red-400"
+                        }`}
+                      >
+                        {tx.transaction_type === "credit" ? "+" : "-"}
+                        {formatCurrency(tx.amount)}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleDownload(tx)}
+                      className="p-1.5 hover:bg-purple-50 dark:hover:bg-purple-950 text-purple-400 rounded-lg transition-colors"
+                      title="Download receipt"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               ))}

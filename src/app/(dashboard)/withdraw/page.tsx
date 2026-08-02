@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import api from "@/lib/api";
 import {
   ArrowUpRight,
@@ -9,6 +9,7 @@ import {
   CheckCircle,
   ChevronDown,
   ChevronUp,
+  Loader,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -39,6 +40,7 @@ interface WithdrawalReceipt {
   account_number: string;
   account_name: string;
   message: string;
+  created_at: string;
 }
 
 const COUNTRIES = [
@@ -61,6 +63,7 @@ export default function WithdrawPage() {
   const [bankCode, setBankCode] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [accountName, setAccountName] = useState("");
+  const [accountVerified, setAccountVerified] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [route, setRoute] = useState<RouteResult | null>(null);
   const [allRoutes, setAllRoutes] = useState<RouteResult[]>([]);
@@ -69,20 +72,33 @@ export default function WithdrawPage() {
   const [loading, setLoading] = useState(false);
   const [receipt, setReceipt] = useState<WithdrawalReceipt | null>(null);
 
+  // Debounce timer ref
+  const verifyTimer = useRef<NodeJS.Timeout | null>(null);
+
   const selectedCountry = COUNTRIES.find((c) => c.code === country);
 
   useEffect(() => {
     if (country) fetchBanks();
   }, [country]);
 
-  // Auto-verify account when bank code and 10-digit account number are entered
+  // Auto verify when both bank code and 10-digit account number are ready
   useEffect(() => {
-    if (bankCode && accountNumber.length >= 10) {
+  if (verifyTimer.current) clearTimeout(verifyTimer.current);
+  setAccountName("");
+  setAccountVerified(false);
+
+  // Trigger auto-detection as soon as 10 digits entered
+  // No bank selection required
+  if (accountNumber.length === 10) {
+    verifyTimer.current = setTimeout(() => {
       verifyAccount();
-    } else {
-      setAccountName("");
-    }
-  }, [bankCode, accountNumber]);
+    }, 600);
+  }
+
+  return () => {
+    if (verifyTimer.current) clearTimeout(verifyTimer.current);
+  };
+}, [accountNumber, bankCode]);
 
   const fetchBanks = async () => {
     try {
@@ -94,20 +110,36 @@ export default function WithdrawPage() {
   };
 
   const verifyAccount = async () => {
-    if (!bankCode || accountNumber.length < 10) return;
+    if (accountNumber.length !== 10) return;
+
     setVerifying(true);
     setAccountName("");
+    setAccountVerified(false);
+
     try {
       const res = await api.post("/api/v1/virtual-account/verify-bank", {
         account_number: accountNumber,
-        bank_code: bankCode,
+        bank_code: bankCode || "",  // Empty = auto-detect
       });
+
       if (res.data.success && res.data.account_name) {
         setAccountName(res.data.account_name);
-        toast.success("Account verified: " + res.data.account_name);
+        setAccountVerified(true);
+
+        // Auto-fill bank name if auto-detected
+        if (res.data.bank_name && !bankName) {
+          setBankName(res.data.bank_name);
+        }
+        if (res.data.bank_code && !bankCode) {
+          setBankCode(res.data.bank_code);
+        }
+
+        toast.success(`✓ ${res.data.account_name}`);
+      } else {
+        setAccountVerified(false);
       }
     } catch {
-      // Silent fail — user can type account name manually
+      setAccountVerified(false);
     } finally {
       setVerifying(false);
     }
@@ -181,6 +213,7 @@ export default function WithdrawPage() {
     setBankCode("");
     setAccountNumber("");
     setAccountName("");
+    setAccountVerified(false);
     setRoute(null);
     setAllRoutes([]);
     setReceipt(null);
@@ -210,7 +243,7 @@ export default function WithdrawPage() {
                   i + 1 === step
                     ? "bg-purple-600 text-white"
                     : i + 1 < step
-                    ? "bg-green-100 dark:bg-green-950 text-green-600 dark:text-green-400"
+                    ? "bg-green-100 dark:bg-green-950 text-green-600"
                     : "bg-gray-100 dark:bg-gray-800 text-gray-400"
                 }`}
               >
@@ -227,14 +260,13 @@ export default function WithdrawPage() {
         ))}
       </div>
 
-      {/* Step 1 — Amount and route */}
+      {/* Step 1 — Amount */}
       {step === 1 && (
         <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 space-y-5">
           <h3 className="font-semibold text-gray-900 dark:text-white">
             How much do you want to withdraw?
           </h3>
 
-          {/* Amount */}
           <div>
             <label className="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1.5">
               Amount (USD)
@@ -253,7 +285,6 @@ export default function WithdrawPage() {
             </div>
           </div>
 
-          {/* Country */}
           <div>
             <label className="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1.5">
               Destination Country
@@ -271,14 +302,13 @@ export default function WithdrawPage() {
             </select>
           </div>
 
-          {/* Urgent toggle */}
           <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-800 rounded-xl">
             <div>
               <p className="text-sm font-medium text-gray-900 dark:text-white">
                 Urgent Transfer
               </p>
               <p className="text-xs text-gray-500 dark:text-gray-400">
-                Routes via Wire for fastest delivery — flat $25 fee
+                Routes via Wire — flat $25 fee, fastest delivery
               </p>
             </div>
             <button
@@ -302,24 +332,9 @@ export default function WithdrawPage() {
           >
             {loading ? (
               <>
-                <svg
-                  className="animate-spin h-4 w-4"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                  />
+                <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                 </svg>
                 Finding best route...
               </>
@@ -345,31 +360,25 @@ export default function WithdrawPage() {
                   Recommended Route
                 </span>
               </div>
-              <span className="text-xs bg-purple-100 dark:bg-purple-900 text-purple-600 dark:text-purple-300 px-2 py-1 rounded-full font-medium">
+              <span className="text-xs bg-purple-100 dark:bg-purple-900 text-purple-600 dark:text-purple-300 px-2 py-1 rounded-full">
                 Best option
               </span>
             </div>
             <div className="grid grid-cols-3 gap-4 mb-2">
               <div>
-                <p className="text-xs text-purple-500 dark:text-purple-400">
-                  Provider
-                </p>
+                <p className="text-xs text-purple-500 dark:text-purple-400">Provider</p>
                 <p className="font-semibold text-purple-700 dark:text-purple-300 capitalize">
                   {providerLabel(route.provider)}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-purple-500 dark:text-purple-400">
-                  Fee
-                </p>
+                <p className="text-xs text-purple-500 dark:text-purple-400">Fee</p>
                 <p className="font-semibold text-purple-700 dark:text-purple-300">
                   ${parseFloat(route.estimated_fee).toFixed(2)}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-purple-500 dark:text-purple-400">
-                  Delivery
-                </p>
+                <p className="text-xs text-purple-500 dark:text-purple-400">Delivery</p>
                 <p className="font-semibold text-purple-700 dark:text-purple-300 text-xs">
                   {route.estimated_delivery}
                 </p>
@@ -380,7 +389,7 @@ export default function WithdrawPage() {
             </p>
           </div>
 
-          {/* Compare all routes */}
+          {/* Compare routes */}
           <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden">
             <button
               onClick={() => setShowAllRoutes(!showAllRoutes)}
@@ -441,10 +450,20 @@ export default function WithdrawPage() {
             </h3>
 
             {/* Bank selector */}
-            {banks.length > 0 ? (
+            {banks.length > 0 && (
               <div>
                 <label className="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1.5">
-                  Bank Name
+                  Bank
+                  {bankName && (
+                    <span className="ml-2 text-xs text-green-500">
+                      ✓ Auto-detected: {bankName}
+                    </span>
+                  )}
+                  {!bankName && (
+                    <span className="ml-2 text-xs text-gray-400 font-normal">
+                      (optional — auto-detected from account number)
+                    </span>
+                  )}
                 </label>
                 <select
                   value={bankCode}
@@ -453,32 +472,17 @@ export default function WithdrawPage() {
                     setBankCode(e.target.value);
                     setBankName(bank?.name || "");
                     setAccountName("");
+                    setAccountVerified(false);
                   }}
                   className="w-full h-11 px-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm"
                 >
-                  <option value="">Select bank</option>
-                  {banks.map((bank) => (
-                    <option
-                      key={`${bank.code}-${bank.name}`}
-                      value={bank.code}
-                    >
+                  <option value="">Auto-detect bank</option>
+                  {banks.map((bank, index) => (
+                    <option key={`bank-${index}-${bank.code}`} value={bank.code}>
                       {bank.name}
                     </option>
                   ))}
                 </select>
-              </div>
-            ) : (
-              <div>
-                <label className="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1.5">
-                  Bank Name
-                </label>
-                <input
-                  type="text"
-                  placeholder="Enter bank name"
-                  value={bankName}
-                  onChange={(e) => setBankName(e.target.value)}
-                  className="w-full h-11 px-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm"
-                />
               </div>
             )}
 
@@ -486,37 +490,47 @@ export default function WithdrawPage() {
             <div>
               <label className="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1.5">
                 Account Number
+                <span className="ml-2 text-xs text-gray-400 font-normal">
+                  We will detect your bank automatically
+                </span>
               </label>
               <input
                 type="text"
-                placeholder="Enter 10-digit account number"
+                placeholder="Enter your 10-digit account number"
                 value={accountNumber}
                 onChange={(e) => {
-                  setAccountNumber(e.target.value);
-                  setAccountName("");
+                  const val = e.target.value.replace(/\D/g, "").slice(0, 10);
+                  setAccountNumber(val);
                 }}
                 maxLength={10}
-                className="w-full h-11 px-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm font-mono"
+                className="w-full h-11 px-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm font-mono tracking-widest"
               />
               {accountNumber.length > 0 && accountNumber.length < 10 && (
                 <p className="text-xs text-gray-400 mt-1">
-                  {10 - accountNumber.length} more digits needed
+                  {10 - accountNumber.length} more digit{10 - accountNumber.length !== 1 ? "s" : ""}
                 </p>
               )}
             </div>
 
             {/* Account Name — auto-filled */}
             <div>
-              <label className="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1.5">
+              <label className="text-sm font-medium text-gray-700 dark:text-gray-300 flex items-center gap-2 mb-1.5">
                 Account Name
                 {verifying && (
-                  <span className="ml-2 text-xs text-purple-500 animate-pulse">
-                    Verifying account...
+                  <span className="flex items-center gap-1 text-xs text-purple-500">
+                    <Loader className="w-3 h-3 animate-spin" />
+                    Verifying...
                   </span>
                 )}
-                {accountName && !verifying && (
-                  <span className="ml-2 text-xs text-green-500">
-                    ✓ Verified
+                {accountVerified && !verifying && (
+                  <span className="flex items-center gap-1 text-xs text-green-500">
+                    <CheckCircle className="w-3 h-3" />
+                    Verified
+                  </span>
+                )}
+                {!accountVerified && !verifying && accountName.length > 0 && (
+                  <span className="text-xs text-yellow-500">
+                    Entered manually
                   </span>
                 )}
               </label>
@@ -525,22 +539,35 @@ export default function WithdrawPage() {
                 placeholder={
                   verifying
                     ? "Fetching account name..."
-                    : bankCode && accountNumber.length >= 10
-                    ? "Verifying..."
-                    : "Enter bank and account number first"
+                    : bankCode && accountNumber.length === 10
+                    ? "Fetching name from bank..."
+                    : "Select bank and enter account number first"
                 }
                 value={accountName}
-                onChange={(e) => setAccountName(e.target.value)}
-                className="w-full h-11 px-4 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm"
+                onChange={(e) => {
+                  setAccountName(e.target.value);
+                  setAccountVerified(false);
+                }}
+                readOnly={verifying}
+                className={`w-full h-11 px-4 rounded-lg border text-sm transition-all ${
+                  accountVerified
+                    ? "border-green-400 bg-green-50 dark:bg-green-950 text-green-700 dark:text-green-300 focus:ring-green-400 font-medium"
+                    : verifying
+                    ? "border-purple-300 bg-purple-50 dark:bg-purple-950 text-purple-600 cursor-wait"
+                    : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+                }`}
               />
+              {!accountVerified && !verifying && bankCode && accountNumber.length === 10 && !accountName && (
+                <p className="text-xs text-yellow-600 dark:text-yellow-400 mt-1">
+                  ⚠ Auto-verification failed. You can type the account name manually.
+                </p>
+              )}
             </div>
 
             {/* Summary */}
             <div className="bg-gray-50 dark:bg-gray-800 rounded-xl p-4 space-y-2">
               <div className="flex justify-between text-sm">
-                <span className="text-gray-500 dark:text-gray-400">
-                  You send
-                </span>
+                <span className="text-gray-500 dark:text-gray-400">You send</span>
                 <span className="font-medium text-gray-900 dark:text-white">
                   ${parseFloat(amount || "0").toFixed(2)}
                 </span>
@@ -576,29 +603,19 @@ export default function WithdrawPage() {
               </button>
               <button
                 onClick={submitWithdrawal}
-                disabled={loading || !bankName || !accountNumber || !accountName}
+                disabled={
+                  loading ||
+                  !bankName ||
+                  !accountNumber ||
+                  !accountName
+                }
                 className="flex-1 h-12 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {loading ? (
                   <>
-                    <svg
-                      className="animate-spin h-4 w-4"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      />
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                      />
+                    <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                     </svg>
                     Processing...
                   </>
@@ -630,23 +647,11 @@ export default function WithdrawPage() {
             {[
               { label: "Reference", value: receipt.reference },
               { label: "Status", value: receipt.status },
-              {
-                label: "Amount Sent",
-                value: `$${parseFloat(receipt.amount).toFixed(2)}`,
-              },
-              {
-                label: "Fee",
-                value: `$${parseFloat(receipt.fee).toFixed(2)}`,
-              },
-              {
-                label: "Recipient Gets",
-                value: `$${parseFloat(receipt.amount_after_fee).toFixed(2)}`,
-              },
+              { label: "Amount Sent", value: `$${parseFloat(receipt.amount).toFixed(2)}` },
+              { label: "Fee", value: `$${parseFloat(receipt.fee).toFixed(2)}` },
+              { label: "Recipient Gets", value: `$${parseFloat(receipt.amount_after_fee).toFixed(2)}` },
               { label: "Provider", value: providerLabel(receipt.provider) },
-              {
-                label: "Expected Delivery",
-                value: receipt.estimated_delivery,
-              },
+              { label: "Expected Delivery", value: receipt.estimated_delivery },
               { label: "Bank", value: receipt.bank_name },
               { label: "Account Number", value: receipt.account_number },
               { label: "Account Name", value: receipt.account_name },
@@ -670,7 +675,7 @@ export default function WithdrawPage() {
               </p>
               <p className="text-xs text-blue-600 dark:text-blue-400 mt-0.5">
                 {receipt.estimated_delivery}. You will receive an email
-                confirmation when the transfer completes.
+                when the transfer completes.
               </p>
             </div>
           </div>

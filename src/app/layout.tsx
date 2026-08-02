@@ -10,8 +10,7 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "PayFlow — USD Accounts for African Creators",
   description:
-    "Receive USD payments from Amazon KDP, Upwork, Fiverr and more. Withdraw to your local bank instantly.",
-  keywords: "USD account Nigeria, virtual dollar account, KDP payments Africa",
+    "Receive USD payments from Amazon KDP, Upwork, Fiverr and withdraw to your local bank instantly.",
 };
 
 export default function RootLayout({
@@ -21,7 +20,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={inter.className}>
+      <body className={inter.className} suppressHydrationWarning>
         <ThemeProvider>
           <AuthProvider>
             {children}
@@ -30,23 +29,11 @@ export default function RootLayout({
               toastOptions={{
                 duration: 4000,
                 style: {
-                  background: "hsl(var(--card))",
-                  color: "hsl(var(--foreground))",
-                  border: "1px solid hsl(var(--border))",
+                  background: "white",
+                  color: "#111",
+                  border: "1px solid #e5e7eb",
                   borderRadius: "0.75rem",
                   fontSize: "14px",
-                },
-                success: {
-                  iconTheme: {
-                    primary: "hsl(var(--success))",
-                    secondary: "white",
-                  },
-                },
-                error: {
-                  iconTheme: {
-                    primary: "hsl(var(--destructive))",
-                    secondary: "white",
-                  },
                 },
               }}
             />

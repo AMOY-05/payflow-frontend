@@ -7,6 +7,8 @@ import {
   Plus, RefreshCw, TrendingUp
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { generateReceipt } from "@/lib/receipt";
+import { Download } from "lucide-react";
 
 interface WalletData {
   id: string;
@@ -274,6 +276,29 @@ export default function WalletPage() {
                       Bal: {formatCurrency(tx.balance_after)}
                     </p>
                   </div>
+                  <button
+                    onClick={() =>
+                      generateReceipt({
+                        type:
+                          tx.category === "withdrawal"
+                            ? "withdrawal"
+                            : tx.category === "fx_conversion"
+                            ? "fx_conversion"
+                            : "deposit",
+                        reference: tx.reference,
+                        date: tx.created_at,
+                        amount: tx.amount,
+                        currency: "USD",
+                        status: tx.status,
+                        description: tx.description,
+                        balance_after: tx.balance_after,
+                      })
+                    }
+                    className="p-1.5 hover:bg-purple-50 dark:hover:bg-purple-950 text-purple-400 rounded-lg transition-colors flex-shrink-0"
+                    title="Download receipt"
+                  >
+                    <Download className="w-4 h-4" />
+                  </button>
                 </div>
               ))}
             </div>
