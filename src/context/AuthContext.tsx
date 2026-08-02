@@ -9,12 +9,14 @@ interface User {
   id: string;
   email: string;
   full_name: string;
-  country: string | null;
-  phone_number: string | null;
-  business_type: string | null;
-  is_active: boolean;
-  is_kyc_verified: boolean;
-  created_at: string;
+  country?: string;
+  phone_number?: string;
+  business_type?: string;
+  is_active?: boolean;
+  is_kyc_verified?: boolean;      // ← ADD THIS
+  is_email_verified?: boolean;    // ← ADD THIS
+  is_deleted?: boolean;
+  created_at?: string;
 }
 
 interface AuthContextType {
