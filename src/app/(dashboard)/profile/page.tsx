@@ -597,9 +597,13 @@ export default function ProfilePage() {
             { label: "Account ID", value: String(user.id).slice(0, 8).toUpperCase() },
             {
               label: "Member Since",
-              value: new Date(user.created_at).toLocaleDateString("en-US", {
-                year: "numeric", month: "long", day: "numeric",
-              }),
+              value: user?.created_at
+                ? new Date(user.created_at).toLocaleDateString("en-US", {
+                    year: "numeric",
+                    month: "long",
+                    day: "numeric",
+                  })
+                : "N/A",
             },
             {
               label: "Account Status",
