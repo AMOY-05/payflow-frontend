@@ -1,7 +1,9 @@
-import type { NextConfig } from "next";
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  output: 'standalone',
+  images: {
+    domains: ['localhost'],
+  },
+}
 
-const nextConfig: NextConfig = {
-  experimental: {},
-};
-
-export default nextConfig;
+module.exports = nextConfig
